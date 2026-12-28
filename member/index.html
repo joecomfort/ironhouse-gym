@@ -77,7 +77,7 @@ function draw() {
 async function load() {
   try { D = await ask('member', [{ code: code() }]); draw(); } catch (e) { $('view').replaceChildren(tell('bad', 'This page could not open', e.message), button('Try again', load), link('See plans and join', '../', 'other')); }
 }
-addEventListener('hashchange', load); load();
+addEventListener('hashchange', () => { $('view').replaceChildren(p('Opening…', 'small')); scrollTo(0, 0); load(); }); load();
 </script>
 </body>
 </html>
