@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1D2B38">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>My gym page</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%231450A8'/><circle cx='50' cy='50' r='14' fill='%23F3BC1B'/><circle cx='50' cy='50' r='7' fill='%23fff'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../app.css">
+<style>
+/* The bar: one plate for every day trained in the last 30 days */
+.bar{position:relative;display:flex;align-items:center;gap:3px;height:112px;margin-top:20px;padding-left:34px;overflow:hidden}
+.bar::before{content:"";position:absolute;left:0;right:0;height:9px;border-radius:5px;background:#8A99A5}
+.bar::after{content:"";position:absolute;left:22px;width:9px;height:32px;border-radius:3px;background:var(--ink)}
+.bar i{position:relative;flex:0 1 15px;min-width:4px;border-radius:4px;background:var(--c)}
+.left{font-size:clamp(52px,17vw,84px);font-weight:800;font-stretch:125%;line-height:.95;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.left+p{font-size:18px;margin-top:6px}
+.track{height:10px;border-radius:5px;background:var(--steel);margin-top:16px;overflow:hidden}.track i{display:block;height:100%;background:var(--blue)}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><b id="name">My gym page</b><a class="link" id="ask" hidden>Message us</a></div></header>
+<main id="view" class="wrap page"><p class="small">Opening…</p></main>
+<div id="note" role="status" hidden></div>
+<script src="../app.js"></script>
+<script>
+let D = null;
+const code = () => location.hash.replace(/^#\//, '');
+const section = (title, ...kids) => el('section', {}, h('h2', title), ...kids);
+
+function head() {
+  const n = D.plan ? D.plan.ends - D.today + 1 : 0;
+  if (D.plan && D.plan.frozen) return [h('h1', 'Hello ' + D.name + ', your plan is paused'), p('It starts again on ' + longDay(D.plan.frozen) + ' and ends on ' + fullDay(D.plan.ends) + '.', 'lead')];
+  if (D.plan) return [h('h1', 'Hello ' + D.name), el('p', { className: 'left', textContent: n }), p((n === 1 ? 'day' : 'days') + ' left, counting today. ' + D.plan.name + ' plan, ends ' + fullDay(D.plan.ends) + '.'), el('div', { className: 'track', attrs: { role: 'img', 'aria-label': n + ' of ' + D.plan.days + ' days left' } }, Object.assign(el('i'), { style: 'width:' + Math.max(2, Math.min(100, n / D.plan.days * 100)) + '%' }))];
+  if (D.status === 'Starts Later') return [h('h1', 'You start on ' + longDay(D.later.start) + ', ' + D.name), p(D.later.name + ' plan, until ' + fullDay(D.later.ends) + '.', 'lead')];
+  if (D.bills.some(b => b.wait)) return [h('h1', 'Thank you, ' + D.name), p('We are checking our bank. You can come in as soon as we see the money.', 'lead')];
+  if (D.status === 'Awaiting Payment') return [h('h1', 'One step left, ' + D.name), p('Your place is saved. Pay below and you can start.', 'lead')];
+  return [h('h1', D.ended === null ? 'Hello ' + D.name : 'Your plan ended on ' + fullDay(D.ended)), p('Renew below and come back in, ' + D.name + '.', 'lead')];
+}
+function bar() {
+  const days = D.visits.filter(d => d > D.today - 30).sort((a, b) => a - b), sizes = [96, 84, 72, 60, 50], c = ['var(--red)', 'var(--blue)', 'var(--yellow)', 'var(--green)', '#7B8B97'];
+  return section(days.length ? plural(days.length, 'day') + ' trained in the last 30' : 'No visits in the last 30 days', el('div', { className: 'bar', attrs: { 'aria-hidden': 'true' } }, days.map((_, i) => { const k = Math.min(4, Math.floor(i / 6)); return Object.assign(el('i'), { style: 'height:' + sizes[k] + 'px;--c:' + c[k] }); })), p(days.length ? 'Every day you train puts another plate on the bar. Last visit: ' + shortDay(days.at(-1)) + '.' : 'Every day you train puts a plate on this bar.', 'small'));
+}
+/** Transfer details, then "I have paid". args says what the money is for. */
+function payBox(amount, args) {
+  const from = el('input', { maxLength: 60 }), pic = el('input', { type: 'file', accept: 'image/*' }), error = errorLine(), go = button('I have paid', async () => {
+    const r = await working(go, error, 'Sending…', async () => ask('claim', [{ code: code(), ...args, amount, from: from.value, ...(pic.files[0] ? { receipt: await shrink(pic.files[0]) } : {}) }]));
+    if (r?.name) { D = r; draw(); scrollTo(0, 0); note('Sent. We will check our bank.'); } else if (r?.refresh) load();
+  });
+  return el('div', {}, bankBox(D.bank, amount), D.bank && [field('Name on the account you paid from', from, 'Helps us find your money faster.'), field('Receipt', pic, 'You can leave this out. We always check the bank.'), error, go]);
+}
+function bills() { return D.bills.map(b => section(b.wait ? 'We are checking ' + naira(b.amount) : 'Pay ' + naira(b.amount), b.wait ? tell('warn', 'You said you have paid for ' + b.text, 'We confirm it when we see the money in the bank. If it takes more than a day, message us.') : [p('For ' + b.text + '.'), payBox(b.amount, { ref: b.ref })])); }
+function renew() {
+  if (!D.canRenew) return D.later && D.status !== 'Starts Later' ? section('Your next plan', p(D.later.name + ', from ' + fullDay(D.later.start) + ' to ' + fullDay(D.later.ends) + (D.later.paid ? '. Paid.' : '. Waiting for payment.'))) : null;
+  const pick = choose(D.plans.map(x => [x.id, x.name + ', ' + naira(x.price)]), D.plans.some(x => x.id === D.last) ? D.last : undefined), rest = el('div');
+  const show = () => { const x = D.plans.find(y => y.id === pick.value); rest.replaceChildren(p('Runs from ' + fullDay(D.next) + ' to ' + fullDay(x.ends) + '.' + (D.plan ? ' You keep every day you already have.' : ''), 'tell'), payBox(x.price, { plan: x.id })); };
+  const open = el('div', {}, field('Plan', pick), rest); pick.onchange = show; show();
+  if (!D.plan || D.plan.ends - D.today <= 14) return section('Renew', open);
+  open.hidden = true; const b = button('Renew early', () => { open.hidden = false; b.hidden = true; }, 'other');
+  return section('Renew', p('You can add your next plan now. It starts the day after this one ends.', 'small'), b, open);
+}
+function training() {
+  return D.training.map(k => section('Training with ' + k.trainer, p(plural(k.left, 'session') + ' left of ' + k.bought + (k.useBy ? '. Use by ' + fullDay(k.useBy) + '.' : '.')), k.sessions.length ? el('ul', { className: 'rows' }, k.sessions.map(x => {
+    const at = shortDay(Math.floor((x.at + 36e5) / 864e5)) + ', ' + clock(x.at), done = x.status !== 'Booked', li = el('li', { style: 'padding:12px 0' }, el('strong', { textContent: at }), p(x.status === 'Booked' ? 'Booked' : (x.status === 'Done' ? 'Marked as done' : 'Marked as missed') + (x.agreed === 'Yes' ? '. You agreed.' : x.agreed === 'No' ? '. You said this is not right. The owner will ask you.' : '. Is that right?'), 'small'));
+    if (done && !x.agreed) { const error = errorLine(), say = (label, yes, kind) => { const b = button(label, async () => { const r = await working(b, error, 'Saving…', () => ask('agree', [{ code: code(), id: x.id, yes }])); if (r?.name) { D = r; draw(); } else if (r?.refresh) load(); }, kind); return b; }; li.append(el('div', { className: 'pair' }, say('Yes, that is right', true, 'other'), say('No', false, 'other')), error); }
+    return li; })) : null));
+}
+function draw() {
+  $('name').textContent = D.gym;
+  if (D.whatsapp) { $('ask').hidden = false; $('ask').href = wa(D.whatsapp, 'Hello, this is ' + D.name + ', ' + D.id + '.'); $('ask').target = '_blank'; $('ask').rel = 'noopener'; }
+  $('view').replaceChildren(...[el('section', {}, head()), bills(), D.status === 'Awaiting Payment' && !D.visits.length ? null : bar(), renew(), training(), section('At the gym', p('Your member number is ' + D.id + '. Say it, your name, or the last 4 digits of your phone at the front desk.'), p('Open ' + D.hours + '.', 'small')), p('Keep this link private. Anyone who has it can see this page.', 'small')].flat(9).filter(Boolean));
+}
+async function load() {
+  try { D = await ask('member', [{ code: code() }]); draw(); } catch (e) { $('view').replaceChildren(tell('bad', 'This page could not open', e.message), button('Try again', load), link('See plans and join', '../', 'other')); }
+}
+addEventListener('hashchange', load); load();
+</script>
+</body>
+</html>
