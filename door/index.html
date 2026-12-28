@@ -162,7 +162,11 @@ setInterval(() => { if (!document.hidden && D) send(true); }, 300000);
 setInterval(status, 30000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js', { scope: './' }).catch(() => {});
 pin = savedPin.get(); D = store.get('door', null);
-if (pin && D) { if (!branch) branch = D.me.branch || D.branches[0]; draw(); send(true); } else signIn(waiting.length ? plural(waiting.length, 'visit') + ' on this phone still have to be sent. Sign in to send them.' : '');
+if (pin && D) { if (!branch) branch = D.me.branch || D.branches[0]; draw(); send(true); }
+else if (pin) { // Signed in on the Gym Manager already, but this phone has no door list yet
+  $('view').replaceChildren(p('Opening…', 'small'));
+  ask('door', [{}], pin).then(d => { online = true; keep(d); draw(); send(); }).catch(e => signIn(e.message));
+} else signIn(waiting.length ? plural(waiting.length, 'visit') + ' on this phone still have to be sent. Sign in to send them.' : '');
 </script>
 </body>
 </html>
