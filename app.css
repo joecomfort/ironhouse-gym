@@ -1,0 +1,53 @@
+/* IronHouse Fitness. Weight plates carry the meaning: the longer the plan, the bigger the plate. Green, yellow and red mean let in, owes and stop. */
+:root{--ink:#1D2B38;--soft:#566573;--steel:#E9EEF2;--line:#C9D3DB;--blue:#1450A8;--red:#B71F28;--green:#14713D;--yellow:#F3BC1B;--amber:#7A4B00;--pale:#FFF2C9;--wide:"Archivo",system-ui,sans-serif}
+*,::before,::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 "Archivo",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,h3{font-family:var(--wide);font-stretch:125%;font-weight:750;line-height:1.1;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(28px,7.4vw,42px)}h2{font-size:21px}h3{font-size:17px}
+h1:focus,h2:focus{outline:none}
+p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
+a{color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.top :focus-visible{outline-color:var(--yellow)}
+.wrap{max-width:720px;margin:0 auto;padding:0 18px}
+.page{padding-top:26px;padding-bottom:70px}
+.small{font-size:14px;color:var(--soft)}
+.top{background:var(--ink);color:#fff}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:58px}
+.top b{font-family:var(--wide);font-stretch:125%;font-weight:750;font-size:17px;line-height:1.15}
+.top button,.top a.link{border:0;background:none;color:#fff;min-height:44px;display:inline-flex;align-items:center;padding:0 2px;text-decoration:underline;text-underline-offset:4px;font-size:15px}
+section{margin-top:36px}.page>section:first-child{margin-top:0}
+.other+.small,.main+.small,.tick+.small,h2+.small{margin-top:8px}
+.lead{margin-top:10px;font-size:17px;max-width:54ch}
+.main,.other{display:flex;justify-content:center;align-items:center;width:100%;min-height:52px;margin-top:12px;padding:11px 18px;border-radius:8px;font-weight:700;text-align:center;text-decoration:none;border:2px solid var(--blue)}
+.main{background:var(--blue);color:#fff}.other{background:#fff;color:var(--ink);border-color:var(--ink)}
+.risk{border-color:var(--red);color:var(--red)}.risk.sure{background:var(--red);color:#fff}
+button:disabled{opacity:.55;cursor:default}
+.plain{border:0;background:none;padding:0 2px;min-height:44px;text-decoration:underline;text-underline-offset:4px}
+label{display:block;font-weight:600;margin-top:16px;min-width:0}
+label .small{display:block;font-weight:400}
+.field{display:block;width:100%;min-width:0;min-height:50px;margin-top:5px;padding:10px 13px;border:1.5px solid #6F7F8C;border-radius:8px;background:#fff;font-size:16px;font-weight:400}
+textarea.field{min-height:84px}
+.tick{display:flex;gap:11px;align-items:flex-start;font-weight:400}
+.tick input{width:24px;height:24px;margin:0;flex:none;accent-color:var(--blue)}
+.err{color:var(--red);font-weight:600;margin-top:12px}.err:empty{display:none}
+.tell{border-radius:8px;padding:13px 16px;margin-top:16px;background:var(--steel)}
+.tell.warn{background:var(--pale);color:var(--amber)}.tell.good{background:#DCF0E3;color:var(--green)}.tell.bad{background:#FBE2E3;color:var(--red)}
+.tell strong{display:block}
+.sum{border-top:3px solid var(--ink);margin-top:16px;padding-top:8px}
+.sum div{display:flex;justify-content:space-between;gap:16px;padding:5px 0}
+.sum dd{text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;font-weight:600}
+.sum .all{border-top:1px solid var(--line);margin-top:5px;padding-top:9px;font-size:18px}
+.rows{border-top:3px solid var(--ink);margin-top:10px}
+.rows>li{border-bottom:1px solid var(--line)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.face{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:50%;background:var(--steel);font-weight:700;object-fit:cover}
+
+/* A weight plate seen from the front: rubber, a coloured ring, a steel hub */
+.plate{--c:var(--blue);display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle,#fff 0 9%,#8A99A5 9.5% 15%,transparent 15.5%),radial-gradient(circle,var(--c) 0 66%,color-mix(in srgb,var(--c) 72%,#000) 66.5%);flex:none}
+
+#note{position:fixed;left:16px;right:16px;bottom:20px;max-width:460px;margin:auto;background:var(--ink);color:#fff;border-radius:8px;padding:14px 18px;z-index:9}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

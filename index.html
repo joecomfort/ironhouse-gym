@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1D2B38">
+<meta name="description" content="Choose a gym plan, sign up on your phone and pay by bank transfer.">
+<title>Join IronHouse Fitness</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%231450A8'/><circle cx='50' cy='50' r='14' fill='%23F3BC1B'/><circle cx='50' cy='50' r='7' fill='%23fff'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<style>
+/* The plans hang on a rack: each plate grows with the length of the plan */
+.plans{margin-top:22px;border-top:3px solid var(--ink)}
+.plan{display:grid;grid-template-columns:90px 1fr auto;gap:2px 16px;align-items:center;width:100%;min-height:86px;margin:0;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);font-weight:400;cursor:pointer}
+.plan input{position:absolute;opacity:0}
+.plan .plate{justify-self:center;grid-row:span 2;transition:transform .25s}
+.plan strong{font-size:17px;font-stretch:100%;align-self:end}
+.plan .cost{font-size:19px;font-weight:750;font-variant-numeric:tabular-nums;align-self:end}
+.plan .small{grid-column:2/-1;align-self:start}
+.plan:has(:checked){background:var(--steel)}.plan:has(:checked) .plate{transform:rotate(90deg)}
+.plan:has(:focus-visible){outline:3px solid var(--blue);outline-offset:2px}
+details{border-bottom:1px solid var(--line)}summary{padding:14px 0;font-weight:600;cursor:pointer}details p{padding:0 0 16px;max-width:60ch}
+.rules{max-height:170px;overflow:auto;white-space:pre-line}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><b id="name">IronHouse Fitness</b><a class="link" id="ask" hidden>Message us</a></div></header>
+<main id="view" class="wrap page"><p class="small">Opening…</p></main>
+<div id="note" role="status" hidden></div>
+<script src="app.js"></script>
+<script>
+let S = null;
+const COLOURS = ['#7B8B97', '#14713D', '#C98A00', '#1450A8', '#B71F28'];
+const lengthOf = p => p.months ? plural(p.months, 'month') + (p.extra ? ' and ' + plural(p.extra, 'day') : '') : plural(p.extra, 'day');
+/** From 40 to 84 pixels: two weeks is a change plate, a year is the big one. */
+function plate(p) { const m = p.months + p.extra / 30, size = Math.round(40 + 44 * Math.sqrt(Math.min(m, 12) / 12)), c = COLOURS[m < 1 ? 0 : m < 2 ? 1 : m < 5 ? 2 : m < 10 ? 3 : 4], e = el('span', { className: 'plate', attrs: { 'aria-hidden': 'true' } }); e.style.cssText = 'width:' + size + 'px;height:' + size + 'px;--c:' + c; return e; }
+
+function draw() {
+  $('name').textContent = S.name; document.title = 'Join ' + S.name;
+  if (S.whatsapp) { $('ask').hidden = false; $('ask').href = wa(S.whatsapp, 'Hello, I would like to ask about joining.'); $('ask').target = '_blank'; $('ask').rel = 'noopener'; }
+  const picks = S.plans.map((x, i) => el('label', { className: 'plan' }, el('input', { type: 'radio', name: 'plan', value: x.id, checked: i === 0, onchange: total }), plate(x), el('strong', { textContent: x.name }), el('span', { className: 'cost', textContent: naira(x.price) }), el('span', { className: 'small', textContent: lengthOf(x) + (x.months > 1 ? ', ' + naira(x.price / x.months) + ' a month' : '') + '. ' + x.about })));
+  const bill = el('div'), chosen = () => S.plans.find(x => x.id === document.querySelector('[name=plan]:checked').value);
+  function total() { const x = chosen(); bill.replaceChildren(sum([x.name + ' plan', naira(x.price)], x.joining > 0 && ['Joining fee, paid once', naira(x.joining)], ['To pay', naira(x.price + x.joining), 'all'])); }
+  const name = el('input', { required: true, autocomplete: 'name', maxLength: 60 }), phone = el('input', { type: 'tel', required: true, autocomplete: 'tel', maxLength: 20 }), start = dayInput(today(), today(), today() + 30), branch = choose(S.branches.map(b => [b.name, b.name + (b.address ? ', ' + b.address : '')])), who = el('input', { maxLength: 60 }), whoPhone = el('input', { type: 'tel', maxLength: 20 }), heard = choose([['', 'Choose one'], ...S.sources]);
+  const rules = tick('I agree to the gym rules', false, { required: true }), msgs = tick('The gym may message me about my plan on WhatsApp', true), error = errorLine(), go = el('button', { className: 'main', textContent: 'Join and see how to pay' }), key = newKey();
+  const form = el('form', { onsubmit: async e => {
+    e.preventDefault(); const x = chosen();
+    const r = await working(go, error, 'Saving…', () => ask('join', [{ key, plan: x.id, total: x.price + x.joining, start: dayFrom(start.value), name: name.value, phone: phone.value, branch: branch.value, contact: who.value, contactPhone: whoPhone.value, source: heard.value, rules: rules.box.checked, messages: msgs.box.checked }]));
+    if (r?.code) location.href = 'member/#/' + r.code; else if (r?.refresh) load();
+  } }, el('div', { className: 'plans', attrs: { role: 'radiogroup', 'aria-label': 'Plans' } }, picks), bill,
+    el('section', {}, h('h2', 'Your details'), field('Name', name), field('WhatsApp number', phone), S.branches.length > 1 && field('Branch', branch), field('First day', start), field('Emergency contact', who, 'Someone we can call. You can leave this empty.'), field('Their phone number', whoPhone), field('How did you hear about us?', heard)),
+    el('section', {}, h('h2', 'Gym rules'), el('p', { className: 'tell rules', textContent: S.rules, tabIndex: 0 }), rules.row, msgs.row, error, go, p('You pay by bank transfer on the next page. You can come in as soon as we see the money.', 'small')));
+  $('view').replaceChildren(el('section', {}, h('h1', 'Choose a plan and start training'), p('Open ' + S.hours + '.', 'lead')), form,
+    el('section', {}, h('h2', 'Before you ask'), S.dayPass > 0 && el('details', {}, el('summary', { textContent: 'How much is one day?' }), p(naira(S.dayPass) + '. Come to the front desk, no sign-up needed.')), S.questions.map(q => el('details', {}, el('summary', { textContent: q.q }), p(q.a))), p('Already a member? Open the private link we sent you, or ask the front desk for it.', 'tell')));
+  total();
+}
+async function load() {
+  try { S = await ask('site', [{}]); draw(); } catch (e) { $('view').replaceChildren(tell('bad', 'This page could not open', e.message), button('Try again', load)); }
+}
+load();
+</script>
+</body>
+</html>
