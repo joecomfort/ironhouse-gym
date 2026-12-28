@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1D2B38">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Front desk</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%231450A8'/><circle cx='50' cy='50' r='14' fill='%23F3BC1B'/><circle cx='50' cy='50' r='7' fill='%23fff'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet" crossorigin>
+<link rel="stylesheet" href="../app.css">
+<style>
+.page{padding-top:16px}
+#q{min-height:64px;font-size:22px;font-weight:600;border-width:2px;border-color:var(--ink);margin:0}
+.net{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;font-size:14px;color:var(--soft)}
+.net.off{color:var(--amber);font-weight:600}
+.hit{display:grid;grid-template-columns:auto 1fr auto;gap:0 13px;align-items:center;width:100%;min-height:68px;padding:10px 0;border:0;background:none;text-align:left}
+.hit strong,.hit span{display:block}.hit strong{font-size:18px}
+.lamp{width:20px;height:20px;border-radius:50%;background:var(--green)}.lamp.owes{background:var(--yellow)}.lamp.stop{background:var(--red)}
+.line{display:flex;justify-content:space-between;gap:12px;padding:11px 0}
+/* The answer fills the screen, so it can be read from across the desk */
+#ans{border:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;color:#fff;background:var(--green)}
+#ans.owes{background:var(--yellow);color:var(--ink)}#ans.stop{background:var(--red)}
+#ans .wrap{min-height:100%;display:flex;flex-direction:column;padding-top:18px;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+#ans .face{width:min(46vw,210px);height:min(46vw,210px);font-size:60px;color:var(--ink);background:#fff;border:6px solid #fff;margin:18px 0 16px}
+#ans h2{font-size:clamp(48px,16vw,92px);font-weight:800;line-height:.95;letter-spacing:-.03em}
+#ans .who{font-size:26px;font-weight:700;margin-top:14px}
+#ans .why{font-size:18px;margin-top:4px;max-width:34ch}
+#ans .acts{margin-top:auto;padding-top:20px}
+#ans button{border-color:currentColor;background:none;color:inherit;min-height:60px;font-size:18px}
+#ans .main{background:#fff;color:var(--ink);border-color:#fff}
+#ans .field{color:var(--ink)}#ans .plain{min-height:44px;font-size:16px;align-self:flex-start}
+#ans .err,#ans .small{color:inherit}#ans :focus-visible{outline-color:currentColor}
+dialog::backdrop{background:rgb(29 43 56 / .6)}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><b id="name">Front desk</b><button type="button" id="out" hidden>Sign out</button></div></header>
+<main id="view" class="wrap page"></main>
+<dialog id="ans" aria-labelledby="ansh"><div class="wrap"></div></dialog>
+<div id="note" role="status" hidden></div>
+<script src="../app.js"></script>
+<script>
+let pin = '', D = null, sending = false, online = true;
+// ---- kept on this phone: the member list and visits not sent yet
+const store = { get(k, other) { try { return JSON.parse(localStorage.getItem('gym_' + k)) ?? other; } catch (e) { return other; } }, set(k, v) { try { localStorage.setItem('gym_' + k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
+let waiting = store.get('waiting', []), branch = store.get('branch', '');
+const photos = 'caches' in window ? caches.open('gym-photos') : Promise.reject();
+photos.catch(() => {});
+
+function keep(d) { D = d; store.set('door', d); if (!D.branches.includes(branch)) branch = D.me.branch || D.branches[0]; }
+/** Which answer to use: the Sheet sends 8 days, so the phone is right even if it has been offline since yesterday. */
+const ahead = () => Math.max(0, today() - D.today);
+const doorOf = m => ahead() > 7 ? '' : D.doors[m.days[ahead()]];
+const kind = door => !door ? 'owes' : door === 'LET IN' ? '' : /^STOP/.test(door) ? 'stop' : 'owes';
+const insideAt = m => { const mine = waiting.filter(v => v.id === m.id && v.letIn && Math.floor((v.at + 36e5) / 864e5) === today()).map(v => v.at); return Math.max(ahead() ? 0 : D.inside[m.id] || 0, ...mine); };
+
+function reason(m, door) {
+  const left = m.ends === null ? null : m.ends - today();
+  if (!door) return 'This phone has not updated for more than a week. Connect to the internet first.';
+  if (door === 'LET IN') return m.plan + (left === 0 ? ' plan. Today is the last day.' : ' plan, ' + plural(left, 'day') + ' left.');
+  if (door === 'LET IN, OWES') return 'Still owes ' + naira(m.owes) + '. Ask for it now.';
+  if (door === 'GRACE DAY') return 'The plan ended on ' + fullDay(m.ends) + '. Ask for the renewal now.';
+  if (door === 'STOP, OWES') return 'Owes ' + naira(m.owes) + '. They must pay first.';
+  if (door === 'STOP, FROZEN') return 'This plan is paused. End the pause in the Gym Manager.';
+  if (door === 'STOP, TOO EARLY') return 'Their plan has not started yet.';
+  if (door === 'STOP, NOT PAID') return m.wait ? 'They say they have paid. The owner must check the bank first.' : 'No money has been seen for their plan.';
+  if (door === 'STOP, NO PLAN') return 'They have no plan.';
+  return 'Their plan ended on ' + fullDay(m.ends) + ', ' + plural(-left, 'day') + ' ago.';
+}
+
+// ---- photos: small private copies on this phone
+async function photoFor(m) {
+  if (!m.photo) return '';
+  const url = '/gym-photo/' + m.id + '/' + m.photo;
+  try { const c = await photos, r = await c.match(url); if (r) return await r.text(); const got = (await ask('photos', [{ ids: [m.id] }], pin))[m.id] || ''; if (got) c.put(url, new Response(got)); return got; } catch (e) { return ''; }
+}
+
+// ---- the big answer
+function answer(m) {
+  const door = doorOf(m), k = kind(door), stop = k === 'stop' || !door, box = $('ans').firstElementChild, was = insideAt(m), error = errorLine(), why = el('input', { maxLength: 100 });
+  const save = letIn => { add({ id: m.id, name: m.name, door, letIn, why: why.value.trim() }); done(letIn ? m.name + ' is in.' : m.name + ' was turned away.'); };
+  const face = el('div', { className: 'face', textContent: initials(m.name), attrs: { 'aria-hidden': 'true' } });
+  photoFor(m).then(b => { if (b && face.isConnected) face.replaceWith(el('img', { className: 'face', src: 'data:image/jpeg;base64,' + b, alt: 'Photo of ' + m.name })); });
+  const acts = el('div', { className: 'acts' });
+  if (!stop) acts.append(button('Let in', () => save(true)), button('Do not let in', () => save(false), 'other'));
+  else {
+    const force = button('Let in anyway', () => { acts.replaceChildren(field('Why are you letting them in?', why, 'The owner sees this and your name.'), error, button('Let in', () => { if (!why.value.trim()) { error.textContent = 'Write the reason first.'; return why.focus(); } save(true); }), button('Go back', () => answer(m), 'other')); why.focus(); }, 'other');
+    acts.append(button('Turn away', () => save(false)), force);
+  }
+  $('ans').className = k;
+  box.replaceChildren(button('Close', () => $('ans').close(), 'plain'), face, Object.assign(h('h2', stop ? (door ? 'Stop' : 'Check') : 'Let in'), { id: 'ansh' }), p(m.name, 'who'), p(reason(m, door), 'why'), ...(was ? [p('Already let in today at ' + clock(was) + '. Is it the same person?', 'why')] : []), acts);
+  if (!$('ans').open) $('ans').showModal();
+  $('ansh').focus();
+}
+function done(text) { $('ans').close(); $('q').value = ''; draw(); $('q').focus(); note(text); }
+
+function dayPass() {
+  const box = $('ans').firstElementChild, name = el('input', { maxLength: 40, required: true }), how = choose([['', 'Choose one'], 'Cash', 'POS', 'Transfer']); how.required = true;
+  $('ans').className = 'owes';
+  box.replaceChildren(button('Close', () => $('ans').close(), 'plain'), Object.assign(h('h2', 'Day visitor'), { id: 'ansh' }), p('Take ' + naira(D.dayPass) + ' first.', 'who'), el('form', { style: 'display:contents', onsubmit: e => { e.preventDefault(); add({ type: 'Day Pass', name: name.value.trim(), method: how.value, amount: D.dayPass, letIn: true }); done(name.value.trim() + ' is in for today.'); } }, field('Visitor\'s name', name), field('How did they pay?', how, 'A transfer still has to be seen by the owner.'), el('div', { className: 'acts' }, el('button', { className: 'main', textContent: 'Paid, let in' }))));
+  if (!$('ans').open) $('ans').showModal();
+  name.focus();
+}
+
+// ---- saving: on the phone first, then to the Sheet
+function add(v) {
+  waiting.push({ key: newKey(6), at: Date.now(), type: 'Member', branch, by: D.me.name, ...v });
+  if (!store.set('waiting', waiting)) note('This phone\'s storage is full. Keep this page open until the visits are sent.');
+  send();
+}
+async function send(fresh) {
+  if (sending || !D || (!waiting.length && !fresh)) return;
+  sending = true; status();
+  try {
+    do {
+      const list = waiting.slice(0, 40), r = await ask('visits', [{ list }], pin), sent = new Set(list.map(v => v.key));
+      waiting = waiting.filter(v => !sent.has(v.key)); store.set('waiting', waiting); keep(r.door); online = true;
+      if (r.refused.length) note(r.refused.map(x => ((list.find(v => v.key === x.key) || {}).name || 'A visit') + ' was not saved. ' + x.text).join(' '));
+    } while (waiting.length);
+  } catch (e) { online = false; if (/PIN/.test(e.message)) { sending = false; savedPin.set(''); return signIn(e.message + ' Your unsent visits are safe on this phone.'); } if (!e.lost) note(e.message); }
+  sending = false; if (!$('ans').open) draw(true);
+}
+
+// ---- the page
+function status() {
+  const n = $('net'); if (!n) return;
+  const mins = Math.round((Date.now() - D.at) / 60000), old = mins < 2 ? 'just now' : mins < 60 ? mins + ' minutes ago' : mins < 1440 ? plural(Math.round(mins / 60), 'hour') + ' ago' : plural(Math.round(mins / 1440), 'day') + ' ago';
+  n.className = 'net' + (online ? '' : ' off');
+  n.firstChild.textContent = sending ? 'Sending…' : (online ? 'List updated ' + old : 'No internet. Using the list from ' + old) + (waiting.length ? '. ' + plural(waiting.length, 'visit') + ' waiting to be sent.' : '.');
+}
+function results() {
+  const words = $('q').value.trim().toLowerCase(), digits = words.replace(/\D/g, ''), box = $('hits');
+  if (!words) {
+    const mine = waiting.map(v => [v.at, v.name, v.letIn ? 1 : 0, v.branch]).reverse(), list = [...mine, ...(ahead() ? [] : D.recent)].slice(0, 12), n = (ahead() ? 0 : D.count) + waiting.filter(v => v.letIn).length;
+    return box.replaceChildren(el('section', {}, h('h2', n ? plural(n, 'person').replace('persons', 'people') + ' let in today' : 'Nobody is in yet today'), list.length ? el('ul', { className: 'rows' }, list.map(v => el('li', { className: 'line' }, el('span', { textContent: v[1] + (v[2] ? '' : ', turned away') }), el('span', { className: 'small', textContent: clock(v[0]) })))) : p('Search for a member to let them in.', 'small')));
+  }
+  const byPhone = digits.length >= 4 && !/[a-z]/.test(words), hits = D.members.filter(m => byPhone ? m.end4 === digits.slice(-4) || m.id.endsWith('-' + digits) : m.name.toLowerCase().includes(words) || m.id.toLowerCase().includes(words)).sort((a, b) => (b.name.toLowerCase().startsWith(words) - a.name.toLowerCase().startsWith(words)) || b.last - a.last).slice(0, 25);
+  box.replaceChildren(hits.length ? el('ul', { className: 'rows' }, hits.map(m => { const door = doorOf(m), k = kind(door); return el('li', {}, el('button', { type: 'button', className: 'hit', onclick: () => answer(m) }, el('span', { className: 'lamp ' + k, attrs: { role: 'img', 'aria-label': k === 'stop' ? 'Stop' : k ? 'Let in, but ask' : 'Let in' } }), el('span', {}, el('strong', { textContent: m.name }), el('span', { className: 'small', textContent: m.id + (m.plan ? ', ' + m.plan : '') })), el('span', { className: 'small', textContent: insideAt(m) ? 'In today' : '' }))); })) : tell('warn', 'No member found', byPhone ? 'Check the last 4 digits, or search by name.' : 'Check the spelling, or type the last 4 digits of their phone.'));
+}
+function draw(quiet) {
+  $('out').hidden = false; $('name').textContent = D.gym;
+  if (quiet && $('q')) { results(); return status(); }
+  const q = el('input', { id: 'q', className: 'field', type: 'search', placeholder: 'Name or last 4 digits', autocomplete: 'off', oninput: results, attrs: { 'aria-label': 'Find a member by name, or the last 4 digits of their phone' }, onkeydown: e => { const b = document.querySelectorAll('.hit'); if (e.key === 'Enter' && b.length === 1) { e.preventDefault(); b[0].click(); } } });
+  const where = choose(D.branches, branch); where.onchange = () => { branch = where.value; store.set('branch', branch); };
+  $('view').replaceChildren(q, el('div', { id: 'net', className: 'net' }, el('span'), button('Update', () => send(true), 'plain')), el('div', { id: 'hits' }), button('Day visitor, ' + naira(D.dayPass), dayPass, 'other'), D.branches.length > 1 ? field('This desk is at', where) : '');
+  results(); status();
+}
+function signIn(text) {
+  $('out').hidden = true;
+  $('view').replaceChildren(...(text ? [tell('warn', '', text)] : []), pinForm('Front desk', async (given, error, btn) => { const d = await working(btn, error, 'Opening…', () => ask('door', [{}], given)); if (!d?.me) return; pin = given; savedPin.set(pin); online = true; keep(d); draw(); send(); }));
+}
+$('out').onclick = async () => {
+  if (waiting.length) { await send(); if (waiting.length) return note(plural(waiting.length, 'visit') + ' not sent yet. Connect to the internet, then sign out.'); }
+  savedPin.set(''); try { localStorage.removeItem('gym_door'); await caches.delete('gym-photos'); } catch (e) { /* nothing kept */ } location.reload();
+};
+addEventListener('online', () => send(true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (D) draw(true); send(D && Date.now() - D.at > 120000); } });
+setInterval(() => { if (!document.hidden && D) send(true); }, 300000);
+setInterval(status, 30000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js', { scope: './' }).catch(() => {});
+pin = savedPin.get(); D = store.get('door', null);
+if (pin && D) { if (!branch) branch = D.me.branch || D.branches[0]; draw(); send(true); } else signIn(waiting.length ? plural(waiting.length, 'visit') + ' on this phone still have to be sent. Sign in to send them.' : '');
+</script>
+</body>
+</html>
