@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1D2B38">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Gym Manager</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%231450A8'/><circle cx='50' cy='50' r='14' fill='%23F3BC1B'/><circle cx='50' cy='50' r='7' fill='%23fff'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../app.css">
+<style>
+body{padding-bottom:84px}
+.page{padding-top:18px}
+h1{font-size:28px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav div{display:flex;max-width:720px;margin:auto}
+nav button{flex:1;min-height:58px;border:0;background:none;color:var(--soft);font-size:14px;padding:0 2px;white-space:nowrap;border-top:4px solid transparent}
+nav button[aria-current=page]{color:var(--ink);font-weight:700;border-top-color:var(--blue)}
+nav i{font-style:normal;background:var(--blue);color:#fff;border-radius:9px;padding:1px 6px;font-size:12px;margin-left:3px}
+.item{display:grid;grid-template-columns:auto 1fr auto;gap:0 13px;align-items:center;width:100%;min-height:62px;padding:10px 0;border:0;background:none;text-align:left}
+.item strong,.item span{display:block;overflow-wrap:anywhere}.item .small{font-size:14px}
+.item.flat{grid-template-columns:1fr auto}
+.item>b{font-variant-numeric:tabular-nums}
+.chip{font-size:13px;font-weight:600;padding:2px 9px;border-radius:5px;background:var(--steel);white-space:nowrap;text-align:center}
+.chip.good{background:#DCF0E3;color:var(--green)}.chip.warn{background:var(--pale);color:var(--amber)}.chip.bad{background:#FBE2E3;color:var(--red)}
+.card{padding:13px 0}.card .pair{margin-top:10px}.card .main,.card .other{min-height:46px;margin-top:0;font-size:15px;padding:8px 10px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;margin-top:12px}.tiles .main,.tiles .other{margin:0;min-height:50px;font-size:15px;padding:8px}
+dialog{border:0;padding:0;width:min(100%,560px);max-width:none;max-height:92dvh;margin:auto auto 0;border-radius:14px 14px 0 0;color:var(--ink)}
+dialog::backdrop{background:rgb(29 43 56 / .6)}
+.dlg{padding:18px 18px 34px}.dlg header{display:flex;justify-content:space-between;align-items:start;gap:14px}.dlg header button{flex:none}
+.dlg section{margin-top:26px}
+@media (min-width:700px){dialog{margin:auto;border-radius:14px}}
+.big{font-size:38px;font-weight:800;font-stretch:112%;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.head{display:flex;gap:14px;align-items:center;margin-top:12px}.head .face{width:76px;height:76px;font-size:24px}
+.card .pair:empty{display:none}.none{padding:14px 0;color:var(--soft)}
+.say{padding:10px 13px;background:var(--steel);border-radius:8px;margin-top:9px;font-size:15px;overflow-wrap:anywhere}
+.tabs{display:flex;gap:8px;overflow-x:auto;margin:14px -18px 0;padding:3px 18px 8px}.tabs button{flex:none;min-height:46px;padding:0 14px;border:1.5px solid var(--line);border-radius:8px;background:#fff}.tabs button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.hours{display:flex;align-items:flex-end;gap:3px;height:92px;margin-top:12px}.hours span{flex:1;background:var(--blue);border-radius:3px 3px 0 0;min-height:2px}
+.scale{display:flex;justify-content:space-between}
+.meter{display:block;height:7px;border-radius:4px;background:var(--blue);min-width:2px;margin-top:4px}
+@media (max-width:359px){nav button{font-size:12.5px;padding:0 1px}nav i{padding:1px 4px;font-size:11px;margin-left:2px}}
+#note{bottom:92px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><b id="name">Gym Manager</b><button type="button" id="more" hidden>More</button></div></header>
+<main id="view" class="wrap page"></main>
+<nav id="nav" aria-label="Sections" hidden><div></div></nav>
+<dialog id="dlg" aria-labelledby="dlgt"><div class="dlg"></div></dialog>
+<div id="note" role="status" hidden></div>
+<script src="../app.js"></script>
+<script>
+let pin = '', D = null, tab = 'today', cash = null, period = '30', dates = null, search = '', filter = 'all', list = 'Expired', open = '';
+const who = id => D.members?.find(m => m.id === id) || { id, name: 'Unknown member', ms: [] }, firstName = n => n.split(' ')[0];
+const rows = (items, none) => items.length ? el('ul', { className: 'rows' }, items.map(x => el('li', {}, x))) : p(none, 'none');
+const section = (title, ...kids) => el('section', {}, h('h2', title), ...kids);
+const chip = (text, kind = '') => el('span', { className: 'chip ' + kind, textContent: text });
+const item = (title, under, end, onclick) => el('button', { type: 'button', className: 'item flat', onclick }, el('span', {}, el('strong', { textContent: title }), el('span', { className: 'small', textContent: under })), end || '');
+const line = (title, under, end) => el('div', { className: 'item flat' }, el('span', {}, el('strong', { textContent: title }), under && el('span', { className: 'small', textContent: under })), end || '');
+const KIND = { Active: 'good', Expiring: 'warn', Frozen: '', 'Starts Later': '', 'Awaiting Payment': 'warn', 'No Plan': '', Expired: 'bad', 'Long Gone': 'bad' }, SAY = { Active: 'Active', Expiring: 'Ends soon', Frozen: 'Paused', 'Starts Later': 'Starts later', 'Awaiting Payment': 'Not paid', 'No Plan': 'No plan', Expired: 'Ended', 'Long Gone': 'Long gone' };
+
+// ---- talking to the Sheet
+async function run(btn, error, action, args) {
+  const r = await working(btn, error, 'Saving…', () => ask(action, [args], pin));
+  if (!r || !r.data) return null;
+  D = r.data; cash = null; draw(true);
+  return r.done;
+}
+async function login(given, error, btn) {
+  const d = await working(btn, error, 'Opening…', () => ask('load', [{}], given));
+  if (!d?.me) return;
+  pin = given; savedPin.set(pin); start(d);
+}
+function start(d) { D = d; if (!d.me.desk) tab = 'training'; draw(); }
+function loginPage() { $('nav').hidden = $('more').hidden = true; $('view').replaceChildren(pinForm('Gym Manager', login)); }
+
+// ---- pop-up sheet
+function sheet(title, ...kids) {
+  const d = $('dlg');
+  d.firstElementChild.replaceChildren(el('header', {}, Object.assign(h('h2', title), { id: 'dlgt' }), button('Close', close, 'plain')), ...kids.flat(9).filter(Boolean));
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+}
+function close() { $('dlg').close(); }
+$('dlg').onclose = () => { open = ''; };
+$('dlg').onclick = e => { if (e.target === $('dlg')) close(); };
+/** A form in the pop-up. save returns the arguments, then after(done) runs. */
+function form(title, kids, label, action, save, after) {
+  open = '';
+  const error = errorLine(), go = el('button', { className: 'main', textContent: label }), key = newKey();
+  sheet(title, el('form', { onsubmit: async e => { e.preventDefault(); let args; try { args = await save(); } catch (x) { error.textContent = x.message; return; } const done = await run(go, error, action, { ...args, key }); if (done) after ? after(done) : finish(done); } }, kids, error, go));
+}
+/** After a save: offer the ready-written message if there is one. */
+function finish(done) {
+  const m = done.member && D.members && who(done.member), a = m && done.send && message(done.send === 'Session' ? 'Tell ' + firstName(m.name) + ' on WhatsApp' : 'Send the ' + done.send.toLowerCase() + ' message', done.send, m, sayWords(m, done), 'main');
+  if (a) return sheet('Saved', p(done.text), a, button('Open ' + firstName(m.name) + '\'s record', () => member(m.id), 'other'));
+  close(); note(done.text);
+}
+/** For actions that are hard to take back: the second tap does it. */
+function sure(label, again, action, args) {
+  const error = errorLine(), b = button(label, async () => { if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = again; return; } const done = await run(b, error, action, args); if (done) finish(done); }, 'other risk');
+  return el('div', {}, b, error);
+}
+function quick(label, action, args, kind = 'main', after = finish) { const error = errorLine(), key = newKey(), b = button(label, async () => { const done = await run(b, error, action, { ...args, key }); if (done) after(done); }, kind); return el('div', {}, b, error); }
+
+// ---- messages: opens WhatsApp with the words ready, and notes it so nobody is messaged twice
+const pageOf = m => m.code ? D.page + m.code : '';
+const sayWords = (m, done = {}) => ({ plan: m.ms?.length ? m.ms.at(-1).name : m.plan, ends: fullDay(m.ms?.length ? m.ms.at(-1).ends : m.ends || D.today), price: Number(m.renew || 0).toLocaleString('en-NG'), owes: Number(m.owes || 0).toLocaleString('en-NG'), days: m.away ?? '', link: pageOf(m), trainer: done.trainer || '', day: done.at ? shortDay(Math.floor((done.at + 36e5) / 864e5)) : '', time: done.at ? clock(done.at) : '' });
+function words(name, person, x) {
+  let text = D.messages[name]; if (!text) return '';
+  if (x.link && ['Expired', 'Expiring', 'Owes'].includes(name) && !text.includes('{link}')) text += ' You can also pay from your page: {link}';
+  return text.replace(/\{(\w+)\}/g, (all, k) => ({ name: firstName(person.name), gym: D.gym, ...x })[k] ?? all);
+}
+function message(label, name, person, x, kind = 'other', about = '') {
+  const text = words(name, person, x);
+  if (!text || !person.phone) return null;
+  const a = link(label, wa(person.phone, text), kind);
+  if (about) a.addEventListener('click', () => { ask('contacted', [{ id: person.id, about, result: 'Opened WhatsApp', key: newKey() }], pin).then(r => { D = r.data; draw(true); note(r.done.text); }).catch(() => note('WhatsApp opened, but we could not note it. Note it yourself with "I called".')); });
+  return a;
+}
+
+// ---- payment fields, used wherever money is taken
+function payFields(amount, optional) {
+  const how = choose([...(optional ? [['', 'They will pay later']] : [['', 'Choose one']]), 'Cash', 'POS', 'Transfer']), much = el('input', { type: 'number', inputMode: 'numeric', min: 1, value: amount || '' }), ref = el('input', { maxLength: 60 }), seen = tick('I have seen it in the bank'), rest = el('div');
+  how.required = !optional;
+  const show = () => rest.replaceChildren(...(how.value || !optional ? [field('Amount paid', much)] : []), ...(how.value === 'Transfer' ? [field('Bank reference', ref, 'From the bank alert. You can leave it empty.'), ...(D.canConfirm ? [seen.row] : [p('The door opens after the owner sees the money in the bank.', 'small')])] : []));
+  how.onchange = show; show();
+  let touched = false; much.oninput = () => { touched = true; };
+  return { row: el('div', {}, field('How did they pay?', how), rest), set: v => { if (!touched) much.value = v; }, get: () => how.value ? { amount: Number(much.value), method: how.value, bankRef: ref.value, seen: seen.box.checked } : { amount: 0 } };
+}
+const branchField = value => { const b = choose(D.branches, value && D.branches.includes(value) ? value : D.me.branch || D.branches[0]); return { row: D.branches.length > 1 ? field('Branch', b) : '', get: () => b.value }; };
+/** Plan, first day, joining fee and discount, with the total worked out. */
+function planFields(m) {
+  const sold = D.plans.filter(x => x.active), pick = choose(sold.map(x => [x.id, x.name + ', ' + naira(x.price)]), sold.some(x => x.id === m?.planId) ? m.planId : undefined), first = m ? m.next : D.today, from = dayInput(first, Math.min(first, D.today - 31), D.today + 180), fee = tick('Charge the joining fee', !m), off = el('input', { type: 'number', inputMode: 'numeric', min: 0, value: 0 }), pay = payFields(0, true), total = el('div');
+  const plan = () => sold.find(x => x.id === pick.value), due = () => plan().price + (fee.box.checked ? plan().joining : 0) - Number(off.value || 0);
+  const show = () => { total.replaceChildren(sum(['To pay', naira(due()), 'all'])); pay.set(due()); };
+  [pick, fee.box, off].forEach(x => x.addEventListener('input', show)); show();
+  return { row: el('div', {}, field('Plan', pick), field('First day', from, m && m.next > D.today ? 'The day after the current plan ends.' : ''), fee.row, D.me.owner && field('Discount (₦)', off), total, pay.row), get: () => ({ plan: pick.value, start: dayFrom(from.value), joining: fee.box.checked, discount: Number(off.value || 0), ...pay.get() }) };
+}
+
+// ---- Today
+function todayPage() {
+  const inside = D.visits.filter(v => v.in), forced = inside.filter(v => /^STOP/.test(v.door)), faults = D.equipment.filter(e => e.check !== 'OK'), low = D.products.filter(x => x.active && x.check !== 'OK'), todo = D.lists.Expired.length + D.lists.Expiring.length + D.lists.Owes.length + D.lists.Missing.length + D.lists.Enquiry.length;
+  return [el('section', {}, h('h1', plural(inside.length, 'person').replace('persons', 'people') + ' in today'), p(longDay(D.today) + '. ' + (todo ? plural(todo, 'person').replace('persons', 'people') + ' to message.' : 'Nobody to message.'), 'small'),
+      el('div', { className: 'tiles' }, button('Add a member', () => addMember(), 'main'), link('Open the door page', D.doorPage, 'other'), button('Sell a product', sell, 'other'), button('Count the cash', countCash, 'other'), button('Add an expense', expense, 'other'), button('Add an enquiry', enquiry, 'other'))),
+    D.toCheck.length && section('Check the bank for', rows(D.toCheck.map(checkCard))),
+    forced.length && section('Let in against the rules', rows(forced.map(v => line(v.name + ', ' + clock(v.at), SAYDOOR(v.door) + '. By ' + v.by + (v.why ? ': ' + v.why : ''))))),
+    faults.length && section('Equipment', rows(faults.map(e => item(e.name, e.branch + (e.notes ? '. ' + e.notes : ''), chip(e.check, e.check === 'Faulty' ? 'bad' : 'warn'), () => equipment(e))))),
+    low.length && section('Stock running out', rows(low.map(x => item(x.name, x.now + ' left', chip(x.check, x.check === 'Low' ? 'warn' : 'bad'), () => D.me.owner ? stock(x) : note('Tell the owner to buy more.'))))),
+    section('Visits today', rows(D.visits.slice(0, 30).map(v => line(v.name, v.branch + ', by ' + v.by + (v.in ? '' : '. Turned away'), el('b', { textContent: clock(v.at) }))), 'Nobody has been checked in yet.'))];
+}
+const SAYDOOR = d => ({ 'STOP, EXPIRED': 'Plan had ended', 'STOP, FROZEN': 'Plan was paused', 'STOP, TOO EARLY': 'Plan had not started', 'STOP, NOT PAID': 'Had not paid', 'STOP, NO PLAN': 'Had no plan', 'STOP, OWES': 'Owed money' })[d] || d;
+function checkCard(c) {
+  const name = c.member ? who(c.member).name : c.who || 'Product sale', ref = el('input', { maxLength: 60, placeholder: 'Bank reference, if you have it', attrs: { 'aria-label': 'Bank reference' } }); ref.className = 'field'; ref.value = c.bankRef;
+  return el('div', { className: 'card' }, line(name, shortDay(c.day) + ', by ' + c.by + (c.from ? '. Paid from: ' + c.from : ''), el('b', { textContent: naira(c.amount) })), c.receipt && link('Open the receipt picture', c.receipt, 'plain'),
+    D.canConfirm ? [ref, el('div', { className: 'pair' }, bankAnswer('It is in the bank', c.id, true, 'main', ref), bankAnswer('Not there', c.id, false, 'other', ref))] : p('Only the owner can confirm this.', 'small'));
+}
+function bankAnswer(label, id, seen, kind, ref) { const error = errorLine(), b = button(label, async () => { if (!seen && b.textContent === label) { b.textContent = 'Tap again if sure'; return; } const done = await run(b, error, 'seen', { id, seen, bankRef: ref.value, key: newKey() }); if (done) finish(done); }, kind); return el('div', {}, b, error); }
+
+// ---- Members
+const GROUPS = [['all', 'All', () => true], ['on', 'Active', m => ['Active', 'Expiring'].includes(m.status)], ['ended', 'Ended', m => ['Expired', 'Long Gone'].includes(m.status)], ['owes', 'Owe money', m => m.owes > 0], ['frozen', 'Paused', m => m.status === 'Frozen'], ['rules', 'Rules not agreed', m => !m.rules]];
+function membersPage() {
+  const q = el('input', { className: 'field', type: 'search', value: search, placeholder: 'Name, phone or member number', autocomplete: 'off', attrs: { 'aria-label': 'Find a member' } }), box = el('div');
+  const show = () => {
+    const w = search.toLowerCase().trim(), num = w.replace(/\D/g, '').replace(/^0/, ''), hits = D.members.filter(GROUPS.find(g => g[0] === filter)[2]).filter(m => !w || m.name.toLowerCase().includes(w) || m.id.toLowerCase().includes(w) || (num.length > 3 && m.phone.includes(num))).sort((a, b) => a.name.localeCompare(b.name));
+    box.replaceChildren(el('div', { className: 'tabs', attrs: { role: 'group', 'aria-label': 'Show' } }, GROUPS.map(g => [g, D.members.filter(g[2]).length]).filter(x => x[1]).map(([g, n]) => el('button', { type: 'button', textContent: g[1] + ' ' + n, onclick: () => { filter = g[0]; show(); }, attrs: { 'aria-pressed': filter === g[0] } }))), rows(hits.slice(0, 60).map(m => item(m.name, m.id + (m.plan ? ', ' + m.plan + (m.ends !== null ? ', ' + (m.ends < D.today ? 'ended ' : 'ends ') + fullDay(m.ends) : '') : '') + (m.owes > 0 ? '. Owes ' + naira(m.owes) : ''), chip(SAY[m.status], KIND[m.status]), () => member(m.id))), 'Nobody matches. Check the spelling.'), hits.length > 60 ? p('Showing 60 of ' + hits.length + '. Search to find others.', 'small') : '');
+  };
+  q.oninput = () => { search = q.value; show(); }; show();
+  return [el('section', {}, h('h1', 'Members'), q, box, button('Add a member', () => addMember(), 'main'))];
+}
+function member(id) {
+  const m = who(id), x = sayWords(m), kinds = { Active: 'good', Paused: '', Expired: 'bad' }; open = id;
+  const face = m.photo ? el('span', { className: 'face', textContent: initials(m.name) }) : el('span', { className: 'face', textContent: initials(m.name) }), more = el('div', {}, p('Opening payments and visits…', 'small'));
+  const pend = m.ms.filter(y => y.balance > 0 && !y.wait), packs = D.packs.filter(k => k.member === id && !['Cancelled', 'Finished'].includes(k.progress));
+  sheet(m.name, el('div', { className: 'head' }, face, el('div', {}, chip(SAY[m.status], KIND[m.status]), p(m.id + ', ' + m.branch, 'small'), p('+' + m.phone))),
+    p((m.plan ? m.plan + ' plan, ' + (m.ends < D.today ? 'ended ' : 'ends ') + fullDay(m.ends) + '. ' : '') + (m.last ? 'Last came ' + (m.last === D.today ? 'today' : fullDay(m.last)) + ', ' + plural(m.v30, 'visit') + ' in 30 days.' : 'Has not come yet.'), 'lead'),
+    m.wait && tell('warn', '', 'A payment is waiting to be checked in the bank.'), m.owes > 0 && !m.wait && tell('warn', 'Owes ' + naira(m.owes), ''), m.notes && tell('', '', m.notes),
+    el('div', { className: 'tiles' }, button(m.ms.length ? 'Renew' : 'Add a plan', () => renew(m), 'main'), pend.concat(packs.filter(k => k.balance > 0 && !k.wait)).map(y => button('Take ' + naira(y.balance), () => pay(m, y.id, y.balance), 'other')), D.messages[m.status === 'Expired' ? 'Expired' : m.status === 'Expiring' ? 'Expiring' : ''] && message('Send renewal message', m.status, m, { ...x, plan: m.plan, ends: fullDay(m.ends) }, 'other', m.status), link('Open WhatsApp', wa(m.phone, 'Hello ' + firstName(m.name) + ', '), 'other'), m.code && link('Send their page link', wa(m.phone, 'Hello ' + firstName(m.name) + ', this is your private page at ' + D.gym + '. It shows your days left and how to renew: ' + pageOf(m)), 'other'), button('Sell training', () => sellTraining(m), 'other'), button(m.photo ? 'Change photo' : 'Take a photo', () => photo(m), 'other'), button('Edit details', () => edit(m), 'other')),
+    section('Plans', rows(m.ms.slice().reverse().map(y => { const on = y.state === 'Active', frozen = y.state === 'Frozen' || (y.days > 0 && y.from > D.today); return el('div', { className: 'card' }, line(y.name, fullDay(y.start) + ' to ' + fullDay(y.ends) + (y.balance > 0 ? '. Owes ' + naira(y.balance) : ''), chip(({ Active: 'Running', Frozen: 'Paused', Upcoming: 'Next', Awaiting: 'Not paid', Expired: 'Ended' })[y.state] || y.state, on ? 'good' : y.state === 'Awaiting' ? 'warn' : '')),
+      frozen ? el('div', { className: 'pair' }, sure('End the pause', 'Tap again to end it', 'unfreeze', { id: y.id })) : null, el('div', { className: 'pair' }, on && !frozen && button('Pause', () => pause(m, y), 'other'), ['Active', 'Upcoming', 'Awaiting'].includes(y.state) && (D.me.owner || y.paid === 0) && sure('Cancel plan', 'Tap again to cancel', 'cancelPlan', { id: y.id }))); }), 'No plan yet.')),
+    packs.length && section('Training', rows(packs.map(packLine))), more);
+  if (m.photo) ask('photos', [{ ids: [m.id] }], pin).then(r => { if (r[m.id] && face.isConnected) face.replaceWith(el('img', { className: 'face', src: 'data:image/jpeg;base64,' + r[m.id], alt: 'Photo of ' + m.name })); }).catch(() => {});
+  ask('record', [{ member: id }], pin).then(r => { if (open !== id) return;
+    more.replaceChildren(section('Payments', rows(r.payments.map(y => line(naira(y.amount), shortDay(y.day) + ', ' + y.type + ', ' + y.method + (y.by ? ', ' + y.by : ''), el('span', {}, y.seen ? '' : chip('Not checked', 'warn'), D.me.owner && y.seen && y.type !== 'Refund' && y.amount > 0 && /^(MS|PT)-/.test(y.ref) ? button('Refund', () => refund(m, y), 'plain') : ''))), 'No payments yet.')), section('Emergency contact', p(r.contact || r.contactPhone ? [r.contact, r.contactPhone && '+' + r.contactPhone].filter(Boolean).join(', ') : 'None given.')), p(m.rules ? 'Agreed to the rules on ' + fullDay(m.rules) + '.' : 'Has not agreed to the gym rules. Tap Edit details when they do.', 'small'));
+  }).catch(e => { if (open === id) more.replaceChildren(p('Payments could not open. ' + e.message, 'err')); });
+}
+function personFields(m = {}, r = {}) {
+  const name = el('input', { required: true, maxLength: 60, value: m.name || '' }), phone = el('input', { type: 'tel', required: true, maxLength: 20, value: m.phone ? '+' + m.phone : '' }), who2 = el('input', { maxLength: 60, value: r.contact || '' }), who2p = el('input', { type: 'tel', maxLength: 20, value: r.contactPhone ? '+' + r.contactPhone : '' }), src = choose([['', 'Not known'], ...D.sources], m.source || ''), b = branchField(m.branch), msgs = tick('They agree to WhatsApp messages about their plan', m.messages ?? true);
+  return { top: [field('Name', name), field('WhatsApp number', phone), b.row], end: [field('Emergency contact', who2), field('Their phone number', who2p), field('Heard about us from', src), msgs.row], get: () => ({ name: name.value, phone: phone.value, branch: b.get(), contact: who2.value, contactPhone: who2p.value, source: src.value, messages: msgs.box.checked }) };
+}
+function addMember(lead) {
+  const f = personFields(lead ? { name: lead.name, phone: lead.phone, source: lead.source, messages: lead.messages } : {}), plan = planFields(), rules = tick('They have read and agreed to the gym rules', false, { required: true });
+  form('Add a member', [f.top, plan.row, el('section', {}, h('h3', 'More details'), f.end, rules.row)], 'Save member', 'addMember', () => ({ ...f.get(), ...plan.get(), rules: rules.box.checked, lead: lead?.id }));
+}
+async function edit(m) {
+  let r; try { r = await ask('record', [{ member: m.id }], pin); } catch (e) { return note(e.message); }
+  const f = personFields(m, r), notes = el('textarea', { maxLength: 200, value: m.notes }), rules = !m.rules && tick('They have now agreed to the gym rules');
+  form('Edit ' + m.name, [f.top, f.end, field('Notes', notes, 'Nothing about health.'), rules && rules.row], 'Save changes', 'saveMember', () => ({ member: m.id, ...f.get(), notes: notes.value, rules: rules ? rules.box.checked : false }));
+}
+function renew(m) { const plan = planFields(m); form(m.ms.length ? 'Renew ' + m.name : 'Add a plan for ' + m.name, [plan.row], 'Save plan', 'renew', () => ({ member: m.id, branch: D.me.branch || m.branch, ...plan.get() })); }
+function pay(m, ref, balance) { const f = payFields(balance); form('Payment from ' + m.name, [p(naira(balance) + ' is owed.'), f.row], 'Save payment', 'pay', () => ({ ref, branch: D.me.branch || m.branch, ...f.get() })); }
+function refund(m, y) { const much = el('input', { type: 'number', inputMode: 'numeric', required: true, min: 1, max: y.amount, value: y.amount }), how = choose(['Transfer', 'Cash', 'POS'], y.method); form('Refund ' + m.name, [p('This only records it. Send the money yourself.', 'tell warn'), field('Amount (₦)', much), field('How are you returning it?', how)], 'Record refund', 'pay', () => ({ ref: y.ref, refund: true, amount: Number(much.value), method: how.value, branch: m.branch })); }
+function pause(m, y) { const from = dayInput(D.today, Math.max(y.start, D.today - 7), y.ends), days = el('input', { type: 'number', inputMode: 'numeric', required: true, min: 1, max: 90, value: 7 }); form('Pause ' + firstName(m.name) + '\'s plan', [field('First day of the pause', from), field('How many days?', days, 'The end date moves by the same number of days.')], 'Pause plan', 'freeze', () => ({ id: y.id, from: dayFrom(from.value), days: Number(days.value) })); }
+function photo(m) {
+  const pic = el('input', { type: 'file', accept: 'image/*', required: true, attrs: { capture: 'environment' } });
+  form(m.photo ? 'Change the photo' : 'Take a photo', [p('Ask ' + firstName(m.name) + ' first. The photo shows at the door, so nobody else can use their plan. Face only.'), field('Photo', pic)], 'Save photo', 'setPhoto', async () => ({ member: m.id, photo: await shrink(pic.files[0], 320, true) }));
+  if (m.photo) $('dlg').firstElementChild.append(sure('Remove the photo', 'Tap again to remove it', 'setPhoto', { member: m.id, remove: true }));
+}
+
+// ---- Messages: who to contact today
+const LISTS = [['Expired', 'Plan ended', 'Their plan has ended. The newest are first, because they are the easiest to win back.'], ['Expiring', 'Ends soon', 'Message them before the last day.'], ['Owes', 'Owe money', 'They paid a part. The biggest amounts are first.'], ['Missing', 'Stopped coming', 'They have paid but stay away. Without a message, many will not renew.'], ['Enquiry', 'Enquiries', 'They asked but have not joined.']];
+function messagesPage() {
+  const l = LISTS.find(x => x[0] === list), ids = D.lists[list], worth = ['Expired', 'Expiring', 'Missing'].includes(list) ? ids.reduce((t, id) => t + who(id).renew, 0) : list === 'Owes' ? ids.reduce((t, id) => t + who(id).owes, 0) : 0;
+  return [el('section', {}, h('h1', 'Messages to send'), el('div', { className: 'tabs', attrs: { role: 'group', 'aria-label': 'Lists' } }, LISTS.map(x => el('button', { type: 'button', textContent: x[1] + ' ' + D.lists[x[0]].length, onclick: () => { list = x[0]; draw(true); }, attrs: { 'aria-pressed': list === x[0] } }))),
+    p(l[2] + (worth ? ' Worth ' + naira(worth) + (list === 'Owes' ? '.' : ' if they all renew.') : ''), 'lead'), rows(ids.slice(0, 30).map(id => list === 'Enquiry' ? leadCard(D.leads.find(x => x.id === id)) : personCard(who(id))), 'Nobody here today.'), ids.length > 30 ? p('Showing 30 of ' + ids.length + '.', 'small') : '', p('Once you message someone, they leave these lists for a few days. People who said no to messages are never shown.', 'small'), list === 'Enquiry' && button('Add an enquiry', enquiry, 'other'))];
+}
+function personCard(m) {
+  const x = { ...sayWords(m), plan: m.plan, ends: m.ends === null ? '' : fullDay(m.ends) }, late = m.ends === null ? 0 : D.today - m.ends, end = list === 'Owes' ? naira(m.owes) : list === 'Missing' ? plural(m.away, 'day') + ' away' : late > 0 ? plural(late, 'day') + ' ago' : late === 0 ? 'Ends today' : plural(-late, 'day') + ' left';
+  return el('div', { className: 'card' }, item(m.name, m.plan + (m.renew && list !== 'Owes' ? ', ' + naira(m.renew) : ''), el('b', { textContent: end }), () => member(m.id)), p(words(list, m, x), 'say'), el('div', { className: 'pair' }, message('Open WhatsApp', list, m, x, 'main', list), button('I called', () => called(m, list), 'other')));
+}
+function leadCard(x) {
+  const a = { plan: x.plan || 'gym' };
+  return el('div', { className: 'card' }, line(x.name, (x.plan ? 'Wants ' + x.plan + '. ' : '') + 'From ' + x.source + ', ' + plural(D.today - x.on, 'day') + ' ago' + (x.notes ? '. ' + x.notes : ''), chip(x.status)), p(words('Enquiry', x, a), 'say'), el('div', { className: 'pair' }, message('Open WhatsApp', 'Enquiry', x, a, 'main', 'Enquiry'), button('Update', () => lead(x), 'other')));
+}
+function called(person, about) { const said = el('input', { maxLength: 120, required: true }); form('Call to ' + person.name, [link('Call +' + person.phone, 'tel:+' + person.phone, 'other'), field('What did they say?', said)], 'Save call', 'contacted', () => ({ id: person.id, about, how: 'Call', result: said.value })); }
+function lead(x) {
+  const status = choose(['New', 'Contacted', 'Visited', ['Not Now', 'Not now, take off the list']], x.status), next = dayInput(D.today + 2, D.today, D.today + 180);
+  form(x.name, [button('They are joining', () => addMember(x), 'main'), link('Call +' + x.phone, 'tel:+' + x.phone, 'other'), field('Status', status), field('Follow up on', next)], 'Save enquiry', 'saveLead', () => ({ id: x.id, status: status.value, follow: dayFrom(next.value) }));
+}
+function enquiry() {
+  const name = el('input', { required: true, maxLength: 60 }), phone = el('input', { type: 'tel', required: true, maxLength: 20 }), src = choose(D.sources, 'Walk-in'), plan = choose([['', 'Not sure yet'], ...D.plans.filter(x => x.active).map(x => x.name), 'Personal Training']), next = dayInput(D.today + 1, D.today, D.today + 180), msgs = tick('They agree to WhatsApp messages', true);
+  form('Add an enquiry', [field('Name', name), field('WhatsApp number', phone), field('Interested in', plan), field('Heard about us from', src), field('Follow up on', next), msgs.row], 'Save enquiry', 'addLead', () => ({ name: name.value, phone: phone.value, plan: plan.value, source: src.value, follow: dayFrom(next.value), messages: msgs.box.checked }));
+}
+
+// ---- Training
+const dayAt = ms => Math.floor((ms + 36e5) / 864e5), trainerName = id => (D.trainers.find(t => t.id === id) || { name: id }).name;
+const packLine = k => item(k.name, (D.me.desk ? trainerName(k.trainer) + '. ' : '') + k.left + ' of ' + k.bought + ' left' + (k.useBy ? ', use by ' + fullDay(k.useBy) : '') + (k.balance > 0 ? '. Owes ' + naira(k.balance) : ''), chip(k.progress, k.progress === 'Running' ? 'good' : 'warn'), () => pack(k));
+function trainingPage() {
+  const due = D.sessions.filter(x => x.status === 'Booked' && x.at <= Date.now()), next = D.sessions.filter(x => x.status === 'Booked' && x.at > Date.now()), old = D.sessions.filter(x => x.status !== 'Booked').reverse().slice(0, 15), live = D.packs.filter(k => ['Running', 'Last one'].includes(k.progress)), sess = x => item(x.name, shortDay(dayAt(x.at)) + ', ' + clock(x.at) + (D.me.desk ? ', ' + trainerName(x.trainer) : ''), x.status === 'Booked' ? '' : chip(x.status === 'No-show' ? 'Missed' : x.status, x.agreed === 'No' ? 'bad' : x.status === 'Done' ? 'good' : ''), () => session(x));
+  return [el('section', {}, h('h1', 'Training')), D.pay && section('Your pay', p(naira(D.pay.owed), 'big'), p('Still to be paid to you. You earned ' + naira(D.pay.earned) + ' from ' + plural(D.pay.sessions, 'session') + ' in the last 30 days.', 'small')),
+    due.length && section('What happened?', rows(due.map(x => el('div', { className: 'card' }, line(x.name, shortDay(dayAt(x.at)) + ', ' + clock(x.at) + (D.me.desk ? ', ' + trainerName(x.trainer) : '')), el('div', { className: 'pair' }, quick('Done', 'markSession', { id: x.id, status: 'Done' }), quick('They missed it', 'markSession', { id: x.id, status: 'No-show' }, 'other')))))),
+    section('Coming up', rows(next.map(sess), 'No sessions booked.')), section('Members in training', rows(live.map(packLine), 'Nobody has sessions left.')), section('Last 2 weeks', rows(old.map(sess), 'Nothing yet.'))];
+}
+function session(x) {
+  const past = x.at <= Date.now(), can = x.status === 'Booked' || D.me.owner;
+  sheet(x.name, p(longDay(dayAt(x.at)) + ', ' + clock(x.at) + ', with ' + trainerName(x.trainer) + '.', 'lead'), x.agreed && tell(x.agreed === 'Yes' ? 'good' : 'bad', '', x.agreed === 'Yes' ? 'The member agreed that this is right.' : 'The member said this is not right.'), can && past && x.status !== 'Done' && quick('Mark as done', 'markSession', { id: x.id, status: 'Done' }), can && past && x.status !== 'No-show' && quick('They missed it', 'markSession', { id: x.id, status: 'No-show' }, 'other'), can && x.status !== 'Cancelled' && sure('Cancel this session', 'Tap again to cancel', 'markSession', { id: x.id, status: 'Cancelled' }), !can && p('Only the owner can change a finished session.', 'small'));
+}
+function pack(k) {
+  const day = dayInput(D.today, D.today - 7, Math.min(k.useBy || D.today + 90, D.today + 90)), time = el('input', { type: 'time', required: true, value: '08:00', step: 900 });
+  if (!k.free) return sheet(k.name, p(packLine(k).textContent), p('Every session is used or booked. Sell a new package to book more.', 'tell warn'), D.me.desk && button('Sell training', () => sellTraining(who(k.member)), 'main'), D.me.owner && k.left === k.bought && sure('Cancel this training', 'Tap again to cancel', 'cancelPack', { id: k.id }));
+  form('Book ' + k.name, [p(k.free + ' can still be booked, with ' + trainerName(k.trainer) + '.'), field('Day', day), field('Time', time)], 'Book session', 'bookSession', () => { const [a, b] = time.value.split(':').map(Number); return { pack: k.id, day: dayFrom(day.value), minute: a * 60 + b }; });
+  if (D.me.owner && k.left === k.bought) $('dlg').firstElementChild.append(sure('Cancel this training', 'Tap again to cancel', 'cancelPack', { id: k.id }));
+}
+function sellTraining(m) {
+  const t = choose([['', 'Choose one'], ...D.trainers.map(x => [x.id, x.name])]), n = el('input', { type: 'number', inputMode: 'numeric', min: 1, max: 100, required: true, value: 8 }), price = el('input', { type: 'number', inputMode: 'numeric', min: 1, required: true }), use = dayInput(D.today + 60, D.today, D.today + 400), pay = payFields(0, true); t.required = true;
+  price.oninput = () => pay.set(price.value);
+  form('Training for ' + m.name, [field('Trainer', t), field('Number of sessions', n), field('Price for all of them (₦)', price), field('Use by', use), pay.row], 'Save training', 'sellPack', () => ({ member: m.id, branch: D.me.branch || m.branch, trainer: t.value, sessions: Number(n.value), price: Number(price.value), useBy: dayFrom(use.value), ...pay.get() }));
+}
+
+// ---- products, cash, expenses, equipment
+function sell() {
+  const items = D.products.filter(x => x.active && x.now > 0); if (!items.length) return note('No product is in stock.');
+  const x = choose(items.map(y => [y.id, y.name + ', ' + naira(y.price) + ' (' + y.now + ' left)'])), n = el('input', { type: 'number', inputMode: 'numeric', min: 1, value: 1, required: true }), how = choose([['', 'Choose one'], 'Cash', 'POS', 'Transfer']), b = branchField(), total = el('div'); how.required = true;
+  const show = () => total.replaceChildren(sum(['To pay', naira(items.find(y => y.id === x.value).price * Number(n.value || 0)), 'all'])); x.oninput = n.oninput = show; show();
+  form('Sell a product', [field('Product', x), field('How many?', n), total, field('How did they pay?', how), b.row], 'Save sale', 'sell', () => ({ product: x.value, quantity: Number(n.value), method: how.value, branch: b.get() }));
+}
+function countCash() {
+  const o = el('input', { type: 'number', inputMode: 'numeric', min: 0, required: true }), k = el('input', { type: 'number', inputMode: 'numeric', min: 0, value: 0 }), c = el('input', { type: 'number', inputMode: 'numeric', min: 0, required: true }), notes = el('input', { maxLength: 120 }), b = branchField();
+  form('Count the cash', [p('Do this once a day, at closing.' + (D.counted.length ? ' Already counted today: ' + D.counted.join(', ') + '.' : ''), 'small'), b.row, field('Cash in the till this morning (₦)', o), field('Cash taken to the bank today (₦)', k), field('Cash in the till now (₦)', c, 'Count it. Do not work it out.'), field('Notes', notes)], 'Save count', 'cash', () => ({ branch: b.get(), opening: Number(o.value), banked: Number(k.value || 0), counted: Number(c.value), notes: notes.value }));
+}
+const COSTS = ['Rent', 'Salaries', 'Diesel or Fuel', 'Electricity', 'Repairs', 'Equipment', 'Cleaning', 'Water', 'Internet', 'Marketing', 'Stock', 'Tax and Levies', 'Other'];
+function expense() {
+  const what = choose([['', 'Choose one'], ...COSTS]), much = el('input', { type: 'number', inputMode: 'numeric', min: 1, required: true }), from = choose([['Till', 'Cash from the till'], ['Bank', 'Bank']], D.me.owner ? 'Bank' : 'Till'), day = dayInput(D.today, D.today - 400, D.today), why = el('input', { maxLength: 120, required: !D.me.owner }), b = branchField(); what.required = true;
+  form('Add an expense', [D.me.owner ? p('Trainer pay does not go here. Pay trainers from the Money page.', 'small') : p('This records cash you take from the till.', 'small'), field('What for?', what), field('Amount (₦)', much), D.me.owner && [field('Paid from', from), field('Date', day)], field('Details', why), b.row], 'Save expense', 'addExpense', () => ({ category: what.value, amount: Number(much.value), from: from.value, day: dayFrom(day.value), note: why.value, branch: b.get() }));
+}
+function equipment(e) {
+  const notes = el('input', { maxLength: 120 });
+  if (e.check === 'OK' || !D.me.owner) return form(e.name, [e.notes && p(e.notes), field('What is wrong?', Object.assign(notes, { required: true }))], 'Report as faulty', 'equipment', () => ({ id: e.id, faulty: true, notes: notes.value }));
+  form(e.name, [p(e.check + '. ' + e.notes), field('What was done?', notes)], 'Fixed or serviced today', 'equipment', () => ({ id: e.id, notes: notes.value }));
+}
+function stock(x) {
+  const type = choose([['Bought In', 'Bought more'], ['Damaged', 'Damaged or expired'], ['Used by Gym', 'Used by the gym']]), n = el('input', { type: 'number', inputMode: 'numeric', min: 1, required: true }), b = button('Edit price and details', () => product(x), 'other');
+  form(x.name, [p(x.now + ' in stock.', 'lead'), field('What happened?', type), field('How many?', n), p('If you bought more, also add what you paid as a Stock expense.', 'small')], 'Save', 'stockMove', () => ({ product: x.id, type: type.value, quantity: Number(n.value) }));
+  $('dlg').firstElementChild.append(b);
+}
+const numberIn = (value, min = 0) => el('input', { type: 'number', inputMode: 'numeric', min, required: true, value });
+function product(x) {
+  const name = el('input', { maxLength: 60, required: true, value: x?.name || '' }), price = numberIn(x?.price ?? '', 1), cost = numberIn(x?.cost ?? ''), warn = numberIn(x?.warn ?? 5), has = numberIn(0), on = tick('Still sold', x ? x.active : true);
+  form(x ? 'Edit ' + x.name : 'Add a product', [field('Name', name), field('Selling price (₦)', price), field('What it costs you (₦)', cost), field('Warn me when this many are left', warn), x ? on.row : field('How many do you have now?', has)], 'Save product', 'saveProduct', () => ({ id: x?.id, name: name.value, price: Number(price.value), cost: Number(cost.value), warn: Number(warn.value), start: Number(has.value), active: on.box.checked }));
+}
+function plan(x) {
+  const name = el('input', { maxLength: 40, required: true, value: x?.name || '' }), price = numberIn(x?.price ?? '', 1), fee = numberIn(x?.joining ?? 0), months = numberIn(1), days = numberIn(0), about = el('textarea', { maxLength: 200, value: x?.about || '' }), on = tick('Sell this plan', x ? x.active : true);
+  form(x ? 'Edit ' + x.name : 'Add a plan', [field('Name', name), field('Price (₦)', price), field('Joining fee (₦)', fee, 'New members pay it once.'), x ? null : el('div', { className: 'pair' }, field('Months', months), field('Extra days', days)), field('What is included', about), x && on.row, x && p('Members keep the price they already have. The new price is for the next sale.', 'small')], 'Save plan', 'savePlan', () => ({ id: x?.id, name: name.value, price: Number(price.value), joining: Number(fee.value), months: Number(months.value), extra: Number(days.value), about: about.value, active: on.box.checked }));
+}
+
+// ---- Money, owner only
+function range() {
+  const t = D.today, d = new Date(t * 864e5), first = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 864e5, before = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1) / 864e5;
+  return { 0: { from: t, to: t }, 30: { from: t - 30, to: t }, month: { from: first, to: t }, last: { from: before, to: first - 1 }, own: dates || { from: t - 7, to: t } }[period];
+}
+function moneyPage() {
+  const pick = choose([['0', 'Today'], ['30', 'Last 30 days and today'], ['month', 'This month'], ['last', 'Last month'], ['own', 'Choose dates']], period), box = el('div', {}, p('Adding it up…', 'small')), extra = el('div');
+  pick.onchange = () => { period = pick.value; cash = null; draw(true); };
+  if (period === 'own') { const r = range(), a = dayInput(r.from, D.today - 2000, D.today), b = dayInput(r.to, D.today - 2000, D.today); a.onchange = b.onchange = () => { if (a.value && b.value) { dates = { from: dayFrom(a.value), to: dayFrom(b.value) }; cash = null; draw(true); } }; extra.append(el('div', { className: 'pair' }, field('From', a), field('To', b))); }
+  if (cash) moneyBox(box); else { const want = JSON.stringify(range()); ask('money', [range()], pin).then(r => { if (want !== JSON.stringify(range())) return; cash = r; if (box.isConnected) moneyBox(box); }).catch(e => box.replaceChildren(tell('bad', 'This could not open', e.message), button('Try again', () => draw(true)))); }
+  return [el('section', {}, h('h1', 'Money'), field('Dates', pick), extra), box];
+}
+function moneyBox(box) {
+  const c = cash, share = (list, all) => el('ul', {}, list.filter(x => x[1]).map(([k, v]) => el('li', { style: 'padding:8px 0' }, el('div', { className: 'scale' }, el('span', { textContent: k }), el('b', { textContent: naira(v) })), Object.assign(el('span', { className: 'meter' }), { style: 'width:' + Math.max(0, Math.min(100, v / (all || 1) * 100)) + '%' })))), lost = c.leaks.lines.reduce((t, x) => t + x.amount, 0), top = Math.max(1, ...c.hours.map(x => x[1])), hour = n => (n % 12 || 12) + (n < 12 ? ' AM' : ' PM');
+  const leak = x => { const end = el('b', { textContent: x.amount === undefined ? String(x.n) : naira(x.amount) }), under = x.n === null ? '' : x.amount === undefined ? '' : x.n === 0 ? 'None' : String(x.n); return x.go ? item(x.text, under + ', tap to message them', end, () => { list = x.go; tab = 'messages'; draw(); }) : line(x.text, under, end); };
+  const all = Array.from({ length: 24 }, (_, i) => i).filter(i => c.hours.length && i >= c.hours[0][0] && i <= c.hours.at(-1)[0]);
+  box.replaceChildren(section('Left over', p(naira(c.left), 'big'), sum(['Money received', naira(c.received)], ['Expenses', '-' + naira(c.expenses)], ['Trainers earned', '-' + naira(c.commission)], ['Left over', naira(c.left), 'all'])),
+    section('Money to chase or explain', p(naira(lost), 'big'), p('The last 30 days, whatever dates you chose above.', 'small'), rows(c.leaks.lines.map(leak)), c.leaks.short.length ? el('details', {}, el('summary', { textContent: 'Days when cash was short' }), rows(c.leaks.short.map(x => line(shortDay(x.day) + ', ' + x.branch, 'Counted by ' + x.by + (x.notes ? '. ' + x.notes : ''), el('b', { textContent: naira(x.diff) }))))) : '', c.leaks.forced.length ? el('details', {}, el('summary', { textContent: 'Who was let in against the rules, and by whom' }), rows(c.leaks.forced.slice(0, 30).map(x => line(x.name, shortDay(dayAt(x.at)) + ', by ' + x.by + '. ' + SAYDOOR(x.door) + (x.why ? ': ' + x.why : ''))))) : ''),
+    section('Warning signs', rows(c.leaks.signs.map(leak))),
+    section('Where it came from', share(c.kinds, c.received)), section('How they paid', share(c.methods, c.received)),
+    section('Members', sum(['With a running plan today', c.running], ['Joined in these dates', c.joined], ['Plans that ended', c.ended], ['Of those, renewed', c.ended ? Math.round(c.renewed / c.ended * 100) + '%' : 'None ended'])),
+    section('Branches', rows(c.branches.map(b => line(b.name, plural(b.visits, 'visit') + ', expenses ' + naira(b.expenses), el('b', { textContent: naira(b.received) }))))),
+    section('Trainers', rows(c.trainers.map(t => el('div', { className: 'card' }, line(t.name, plural(t.sessions, 'session') + ', earned ' + naira(t.earned) + (t.unsure ? '. ' + t.unsure + ' not agreed by the member' : ''), el('b', { textContent: naira(t.owed) })), t.owed > 0 ? button('Record pay', () => payTrainer(t), 'other') : '')), 'No trainers yet.'), p('The amount on the right is what you still owe them, from all dates.', 'small')),
+    section('Busy hours', p(plural(c.visits, 'visit') + ' in these dates.', 'small'), el('div', { className: 'hours', attrs: { role: 'img', 'aria-label': c.hours.map(x => hour(x[0]) + ': ' + x[1]).join(', ') } }, all.map(i => Object.assign(el('span', { title: hour(i) }), { style: 'height:' + (((c.hours.find(x => x[0] === i) || [0, 0])[1]) / top * 100) + '%' }))), all.length ? el('div', { className: 'scale small' }, el('span', { textContent: hour(all[0]) }), el('span', { textContent: hour(all.at(-1)) })) : ''),
+    section('Expenses', share(c.categories, c.expenses), rows(c.list.map(x => el('div', { className: 'card' }, line(x.category, shortDay(x.day) + ', ' + x.branch + ', ' + x.from + (x.note ? '. ' + x.note : ''), el('b', { textContent: naira(x.amount) })), sure('Remove', 'Tap again to remove', 'removeExpense', { id: x.id }))), 'No expenses in these dates.'), button('Add an expense', expense, 'main')));
+}
+function payTrainer(t) { const much = numberIn(t.owed, 1), how = choose(['Transfer', 'Cash']); much.max = t.owed; form('Pay ' + t.name, [p('This only records it. Send the money yourself.', 'tell warn'), field('Amount (₦)', much), field('How?', how)], 'Record pay', 'payTrainer', () => ({ trainer: t.id, amount: Number(much.value), method: how.value })); }
+
+// ---- More
+$('more').onclick = () => sheet('More', D.me.desk && [section('Pages', link('Door page', D.doorPage, 'other'), link('Join page for new members', D.site, 'other'), button('Copy the join link', async e => { try { await navigator.clipboard.writeText(D.site); note('Copied.'); } catch (x) { note(D.site); } }, 'other')),
+  D.me.owner && section('Plans and prices', rows(D.plans.map(x => item(x.name, naira(x.price) + (x.joining ? ', joining fee ' + naira(x.joining) : ''), x.active ? '' : chip('Not sold'), () => plan(x)))), button('Add a plan', () => plan(), 'other')),
+  section('Products', rows(D.products.map(x => item(x.name, naira(x.price) + ', ' + x.now + ' left', x.active ? chip(x.check, x.check === 'OK' ? 'good' : 'warn') : chip('Not sold'), () => D.me.owner ? stock(x) : sell())), 'No products yet.'), D.me.owner && button('Add a product', () => product(), 'other')),
+  section('Equipment', rows(D.equipment.map(e => item(e.name, e.branch + (e.next ? '. Next service ' + fullDay(e.next) : ''), chip(e.check, e.check === 'OK' ? 'good' : 'warn'), () => equipment(e))), 'No equipment yet.')),
+  p('Change bank details, gym rules, messages and PINs in the Google Sheet.', 'small')], p('Signed in as ' + D.me.name + '. This phone forgets the PIN after ' + HOURS_IN + ' hours.', 'small'), button('Sign out', () => { savedPin.set(''); location.reload(); }, 'other'));
+
+// ---- drawing
+const TABS = { today: ['Today', todayPage], members: ['Members', membersPage], messages: ['Messages', messagesPage], training: ['Training', trainingPage], money: ['Money', moneyPage] };
+function draw(stay) {
+  const y = scrollY;
+  $('name').textContent = D.gym; $('more').hidden = false;
+  const tabs = D.me.owner ? Object.keys(TABS) : D.me.desk ? ['today', 'members', 'messages', 'training'] : ['training'], badge = { today: D.toCheck?.length && D.canConfirm ? D.toCheck.length : 0, messages: D.lists ? Object.values(D.lists).reduce((t, l) => t + l.length, 0) : 0 };
+  $('nav').hidden = tabs.length < 2;
+  $('nav').firstElementChild.replaceChildren(...tabs.map(t => el('button', { type: 'button', onclick: () => { tab = t; draw(); }, attrs: t === tab ? { 'aria-current': 'page' } : {} }, TABS[t][0], badge[t] ? el('i', { textContent: badge[t] }) : '')));
+  $('view').replaceChildren(...TABS[tab][1]().flat(9).filter(Boolean));
+  scrollTo(0, stay ? y : 0);
+}
+async function refresh() { if (!D || document.hidden || $('dlg').open || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return; try { D = await ask('load', [{}], pin); draw(true); } catch (e) { /* keep what is shown */ } }
+let left = Date.now(); document.addEventListener('visibilitychange', () => { if (document.hidden) left = Date.now(); else if (Date.now() - left > 120000) refresh(); });
+(async () => {
+  const p0 = savedPin.get(); if (!p0) return loginPage();
+  $('view').replaceChildren(p('Opening…', 'small'));
+  try { const d = await ask('load', [{}], p0); pin = p0; start(d); } catch (e) { if (!e.lost) savedPin.set(''); loginPage(); note(e.message); }
+})();
+</script>
+</body>
+</html>
